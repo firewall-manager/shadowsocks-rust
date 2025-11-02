@@ -1,4 +1,6 @@
 //! Signal monitor
+//! 
+//! 本模块提供了信号监控功能，用于监听系统信号并优雅地关闭服务
 
 #[cfg(unix)]
 #[path = "unix.rs"]

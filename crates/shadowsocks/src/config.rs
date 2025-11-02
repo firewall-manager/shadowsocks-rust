@@ -1,4 +1,6 @@
-//! Configuration
+//! 配置模块
+//! 
+//! 本模块定义了 Shadowsocks 服务器的配置结构，包括服务器地址、加密方法、密码等
 
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -23,6 +25,7 @@ use url::{self, Url};
 use crate::crypto::v1::openssl_bytes_to_key;
 use crate::{crypto::CipherKind, plugin::PluginConfig, relay::socks5::Address};
 
+/// 用户密钥的 base64 编码引擎（标准 base64）
 const USER_KEY_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
     &base64::alphabet::STANDARD,
     base64::engine::GeneralPurposeConfig::new()
@@ -30,6 +33,7 @@ const USER_KEY_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engine::G
         .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
 );
 
+/// AEAD-2022 密码的 base64 编码引擎
 #[cfg(feature = "aead-cipher-2022")]
 const AEAD2022_PASSWORD_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
     &base64::alphabet::STANDARD,
@@ -38,6 +42,7 @@ const AEAD2022_PASSWORD_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::
         .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
 );
 
+/// URL 中密码的 base64 编码引擎（URL 安全 base64）
 const URL_PASSWORD_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
     &base64::alphabet::URL_SAFE,
     base64::engine::GeneralPurposeConfig::new()
@@ -45,48 +50,62 @@ const URL_PASSWORD_BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engin
         .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
 );
 
-/// Shadowsocks server type
+/// Shadowsocks 服务器类型
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum ServerType {
-    /// Running as a local service
+    /// 作为本地服务运行（客户端）
     Local,
 
-    /// Running as a shadowsocks server
+    /// 作为 Shadowsocks 服务器运行（服务端）
     Server,
 }
 
 impl ServerType {
-    /// Check if it is `Local`
+    /// 检查是否为本地服务类型
     pub fn is_local(self) -> bool {
         self == Self::Local
     }
 
-    /// Check if it is `Server`
+    /// 检查是否为服务器类型
     pub fn is_server(self) -> bool {
         self == Self::Server
     }
 }
 
-/// Server mode
+/// 服务器模式
+/// 
+/// 定义服务器支持的传输协议类型
 #[derive(Clone, Copy, Debug)]
 pub enum Mode {
+    /// 仅 TCP
     TcpOnly = 0x01,
+    /// TCP 和 UDP
     TcpAndUdp = 0x03,
+    /// 仅 UDP
     UdpOnly = 0x02,
 }
 
 impl Mode {
-    /// Check if UDP is enabled
+    /// 检查是否启用了 UDP
     pub fn enable_udp(self) -> bool {
         matches!(self, Self::UdpOnly | Self::TcpAndUdp)
     }
 
-    /// Check if TCP is enabled
+    /// 检查是否启用了 TCP
     pub fn enable_tcp(self) -> bool {
         matches!(self, Self::TcpOnly | Self::TcpAndUdp)
     }
 
-    /// Merge with another Mode
+    /// 与另一个模式合并
+    /// 
+    /// # 参数
+    /// - `mode`: 要合并的模式
+    /// 
+    /// # 返回值
+    /// 合并后的模式（取并集）
+    /// 
+    /// # 逻辑
+    /// 使用位运算将两个模式的标志位进行或运算
     pub fn merge(&self, mode: Self) -> Self {
         let me = *self as u8;
         let fm = mode as u8;
@@ -98,7 +117,7 @@ impl Mode {
         }
     }
 
-    /// String representation of Mode
+    /// 获取模式的字符串表示
     pub fn as_str(&self) -> &'static str {
         match *self {
             Self::TcpOnly => "tcp_only",
@@ -195,12 +214,14 @@ impl serde::Serialize for Mode {
     }
 }
 
-/// Server's weight
+/// 服务器权重
 ///
-/// Commonly for using in balancer
+/// 用于负载均衡器，控制服务器在 TCP 和 UDP 连接分配中的权重
 #[derive(Debug, Clone)]
 pub struct ServerWeight {
+    /// TCP 连接权重
     tcp_weight: f32,
+    /// UDP 连接权重
     udp_weight: f32,
 }
 
@@ -211,7 +232,9 @@ impl Default for ServerWeight {
 }
 
 impl ServerWeight {
-    /// Creates a default weight for server, which will have 1.0 for both TCP and UDP
+    /// 创建默认权重
+    /// 
+    /// TCP 和 UDP 的权重都默认为 1.0
     pub fn new() -> Self {
         Self {
             tcp_weight: 1.0,
@@ -219,34 +242,45 @@ impl ServerWeight {
         }
     }
 
-    /// Weight for TCP balancer
+    /// 获取 TCP 权重
     pub fn tcp_weight(&self) -> f32 {
         self.tcp_weight
     }
 
-    /// Set weight for TCP balancer in `[0, 1]`
+    /// 设置 TCP 权重
+    /// 
+    /// # 参数
+    /// - `weight`: 权重值，必须在 [0, 1] 范围内
     pub fn set_tcp_weight(&mut self, weight: f32) {
         assert!((0.0..=1.0).contains(&weight));
         self.tcp_weight = weight;
     }
 
-    /// Weight for UDP balancer
+    /// 获取 UDP 权重
     pub fn udp_weight(&self) -> f32 {
         self.udp_weight
     }
 
-    /// Set weight for UDP balancer in `[0, 1]`
+    /// 设置 UDP 权重
+    /// 
+    /// # 参数
+    /// - `weight`: 权重值，必须在 [0, 1] 范围内
     pub fn set_udp_weight(&mut self, weight: f32) {
         assert!((0.0..=1.0).contains(&weight));
         self.udp_weight = weight;
     }
 }
 
-/// Server's user
+/// 服务器用户
+/// 
+/// 表示一个 Shadowsocks 服务器用户，包含用户名、加密密钥和身份哈希
 #[derive(Clone)]
 pub struct ServerUser {
+    /// 用户名
     name: String,
+    /// 加密密钥
     key: Bytes,
+    /// 身份哈希（用于 AEAD-2022 等方法）
     identity_hash: Bytes,
 }
 
@@ -261,7 +295,14 @@ impl Debug for ServerUser {
 }
 
 impl ServerUser {
-    /// Create a user
+    /// 创建新用户
+    /// 
+    /// # 参数
+    /// - `name`: 用户名
+    /// - `key`: 加密密钥（字节序列）
+    /// 
+    /// # 逻辑
+    /// 使用 BLAKE3 哈希算法的前 16 字节作为身份哈希
     pub fn new<N, K>(name: N, key: K) -> Self
     where
         N: Into<String>,
@@ -280,7 +321,15 @@ impl ServerUser {
         }
     }
 
-    /// Create a user from encoded key
+    /// 从 base64 编码的密钥创建用户
+    /// 
+    /// # 参数
+    /// - `name`: 用户名
+    /// - `key`: base64 编码的密钥字符串
+    /// 
+    /// # 返回值
+    /// - `Ok(ServerUser)`: 创建成功
+    /// - `Err(ServerUserError)`: 解码失败
     pub fn with_encoded_key<N>(name: N, key: &str) -> Result<Self, ServerUserError>
     where
         N: Into<String>,
@@ -289,12 +338,12 @@ impl ServerUser {
         Ok(Self::new(name, key))
     }
 
-    /// Name of the user
+    /// 获取用户名
     pub fn name(&self) -> &str {
         self.name.as_str()
     }
 
-    /// Encryption key of user
+    /// 获取加密密钥
     pub fn key(&self) -> &[u8] {
         self.key.as_ref()
     }

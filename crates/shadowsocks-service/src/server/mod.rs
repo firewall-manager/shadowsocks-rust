@@ -1,4 +1,6 @@
-//! Shadowsocks server
+//! Shadowsocks 服务器
+//! 
+//! 本模块提供了 Shadowsocks 服务器的实现，包括 TCP 和 UDP 中继
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -24,19 +26,35 @@ pub mod server;
 mod tcprelay;
 mod udprelay;
 
-/// Default TCP Keep Alive timeout
+/// 默认 TCP Keep Alive 超时时间
 ///
-/// This is borrowed from Go's `net` library's default setting
+/// 这个值借用了 Go 的 `net` 库的默认设置
 pub(crate) const SERVER_DEFAULT_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Starts a shadowsocks server
+/// 启动 Shadowsocks 服务器
+/// 
+/// # 参数
+/// - `config`: 服务器配置
+/// 
+/// # 返回值
+/// - `Ok(())`: 服务器正常运行（通常不会返回，除非出错）
+/// - `Err(io::Error)`: 启动或运行过程中发生错误
+/// 
+/// # 逻辑
+/// 1. 验证配置类型为服务器类型
+/// 2. 检查并警告流密码的使用（已弃用）
+/// 3. 设置文件描述符限制（Unix 系统）
+/// 4. 构建连接选项和接受选项
+/// 5. 创建 DNS 解析器
+/// 6. 为每个服务器实例创建 Server
+/// 7. 如果只有一个服务器，直接运行；否则并行运行所有服务器
 pub async fn run(config: Config) -> io::Result<()> {
     assert_eq!(config.config_type, ConfigType::Server);
     assert!(!config.server.is_empty());
 
     trace!("{:?}", config);
 
-    // Warning for Stream Ciphers
+    // 警告：流密码存在固有弱点
     #[cfg(feature = "stream-cipher")]
     for inst in config.server.iter() {
         let server = &inst.config;

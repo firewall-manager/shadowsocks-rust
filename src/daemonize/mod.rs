@@ -1,4 +1,6 @@
 //! Daemonize server process
+//! 
+//! 本模块提供了将服务器进程守护进程化的功能（仅 Unix 系统）
 
 use cfg_if::cfg_if;
 

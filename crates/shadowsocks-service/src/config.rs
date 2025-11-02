@@ -1,7 +1,6 @@
-//! This is a mod for storing and parsing configuration
+//! 配置存储和解析模块
 //!
-//! According to shadowsocks' official documentation, the standard configuration
-//! file should be in JSON format:
+//! 根据 Shadowsocks 官方文档，标准配置文件应为 JSON 格式：
 //!
 //! ```ignore
 //! {
@@ -15,8 +14,7 @@
 //! }
 //! ```
 //!
-//! But this configuration is not for using multiple shadowsocks server, so we
-//! introduce an extended configuration file format:
+//! 但此配置不支持使用多个 Shadowsocks 服务器，因此引入了扩展配置文件格式：
 //!
 //! ```ignore
 //! {
@@ -39,7 +37,7 @@
 //! }
 //! ```
 //!
-//! These defined server will be used with a load balancing algorithm.
+//! 定义的服务器将使用负载均衡算法进行选择。
 
 use std::{
     borrow::Cow,

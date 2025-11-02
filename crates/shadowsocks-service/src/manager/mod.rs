@@ -1,6 +1,8 @@
-//! Shadowsocks manager service
+//! Shadowsocks 管理器服务
 //!
-//! Service for managing multiple relay servers. [Manage Multiple Users](https://github.com/shadowsocks/shadowsocks/wiki/Manage-Multiple-Users)
+//! 用于管理多个中继服务器的服务
+//! 
+//! 参考文档：[Manage Multiple Users](https://github.com/shadowsocks/shadowsocks/wiki/Manage-Multiple-Users)
 
 use std::{io, net::SocketAddr, sync::Arc};
 
@@ -17,7 +19,23 @@ pub use self::server::{Manager, ManagerBuilder};
 
 pub mod server;
 
-/// Starts a manager server
+/// 启动管理器服务器
+/// 
+/// # 参数
+/// - `config`: 管理器配置
+/// 
+/// # 返回值
+/// - `Ok(())`: 管理器正常运行（通常不会返回，除非出错）
+/// - `Err(io::Error)`: 启动或运行过程中发生错误
+/// 
+/// # 逻辑
+/// 1. 验证配置类型为管理器类型
+/// 2. 设置文件描述符限制（Unix 系统）
+/// 3. 创建管理器构建器
+/// 4. 构建连接选项和接受选项
+/// 5. 创建 DNS 解析器（如果配置了）
+/// 6. 添加配置中定义的服务器实例
+/// 7. 运行管理器
 pub async fn run(config: Config) -> io::Result<()> {
     assert_eq!(config.config_type, ConfigType::Manager);
 

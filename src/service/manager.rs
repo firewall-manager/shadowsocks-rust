@@ -1,4 +1,8 @@
 //! Server Manager launchers
+//! 
+//! 本模块提供了 Shadowsocks 管理器（Manager）的启动器
+//! 
+//! 管理器用于动态管理多个 Shadowsocks 服务器实例
 
 use std::{future::Future, net::IpAddr, path::PathBuf, process::ExitCode, time::Duration};
 
@@ -32,6 +36,17 @@ use crate::{
 };
 
 /// Defines command line options
+/// 
+/// 定义管理器的命令行选项
+/// 
+/// # 参数
+/// - `app`: Clap Command 对象
+/// 
+/// # 返回值
+/// 添加了所有管理器选项后的 Command 对象
+/// 
+/// # 功能
+/// 定义包括配置、管理器地址、服务器主机、加密方法、服务器模式等所有命令行参数
 pub fn define_command_line_options(mut app: Command) -> Command {
     app = app
         .arg(
@@ -270,6 +285,22 @@ pub fn define_command_line_options(mut app: Command) -> Command {
 }
 
 /// Create `Runtime` and `main` entry
+/// 
+/// 创建 Tokio 运行时和主入口 Future
+/// 
+/// # 参数
+/// - `matches`: 命令行参数匹配结果
+/// 
+/// # 返回值
+/// - `Ok((Runtime, Future))`: 成功创建运行时和主 Future
+/// - `Err(ShadowsocksError)`: 创建失败
+/// 
+/// # 逻辑
+/// 1. 加载配置文件或使用命令行参数构建配置
+/// 2. 初始化日志系统
+/// 3. 解析管理器配置（管理器地址、服务器模式等）
+/// 4. 创建 Tokio 运行时
+/// 5. 创建主 Future，包含管理器运行和信号监控
 pub fn create(matches: &ArgMatches) -> ShadowsocksResult<(Runtime, impl Future<Output = ShadowsocksResult> + use<>)> {
     let (config, runtime) = {
         let config_path_opt = matches.get_one::<PathBuf>("CONFIG").cloned().or_else(|| {
@@ -529,6 +560,20 @@ pub fn create(matches: &ArgMatches) -> ShadowsocksResult<(Runtime, impl Future<O
 }
 
 /// Program entrance `main`
+/// 
+/// 程序入口函数
+/// 
+/// # 参数
+/// - `matches`: 命令行参数匹配结果
+/// 
+/// # 返回值
+/// - `ExitCode::SUCCESS`: 程序正常退出
+/// - `ExitCode`: 其他退出代码，表示错误
+/// 
+/// # 逻辑
+/// 1. 调用 `create` 创建运行时和主 Future
+/// 2. 在运行时中阻塞执行主 Future
+/// 3. 根据执行结果返回相应的退出代码
 #[inline]
 pub fn main(matches: &ArgMatches) -> ExitCode {
     match create(matches).and_then(|(runtime, main_fut)| runtime.block_on(main_fut)) {

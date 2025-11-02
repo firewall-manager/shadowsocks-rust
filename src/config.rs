@@ -1,4 +1,6 @@
 //! Common configuration utilities
+//! 
+//! 本模块提供了配置文件加载和解析的公共工具函数
 
 use std::{
     env,
@@ -12,6 +14,21 @@ use directories::ProjectDirs;
 use serde::Deserialize;
 
 /// Default configuration file path
+/// 
+/// 获取默认配置文件路径
+/// 
+/// # 参数
+/// - `config_file`: 配置文件名（如 "config.json"）
+/// 
+/// # 返回值
+/// - `Some(PathBuf)`: 找到配置文件路径
+/// - `None`: 未找到配置文件
+/// 
+/// # 查找顺序
+/// 1. 当前工作目录下的配置文件
+/// 2. 系统标准配置目录（Linux: $XDG_CONFIG_HOME, macOS: ~/Library/Application Support, Windows: AppData）
+/// 3. XDG Base Directory 规范路径（Unix 系统）
+/// 4. 全局配置文件（/etc/shadowsocks-rust，仅 Unix 系统）
 pub fn get_default_config_path(config_file: &str) -> Option<PathBuf> {
     // config.json in the current working directory ($PWD)
     let config_files = vec![config_file, "config.json"];
@@ -81,33 +98,57 @@ pub fn get_default_config_path(config_file: &str) -> Option<PathBuf> {
 }
 
 /// Error while reading `Config`
+/// 
+/// 读取配置时的错误类型
 #[derive(thiserror::Error, Debug)]
 pub enum ConfigError {
     /// Input/Output error
+    /// I/O 错误（读取文件时发生）
     #[error("{0}")]
     IoError(#[from] io::Error),
     /// JSON parsing error
+    /// JSON 解析错误（配置文件格式不正确）
     #[error("{0}")]
     JsonError(#[from] json5::Error),
     /// Invalid value
+    /// 无效的值（配置值不符合要求）
     #[error("Invalid value: {0}")]
     InvalidValue(String),
 }
 
 /// Configuration Options for shadowsocks service runnables
+/// 
+/// Shadowsocks 服务的配置选项结构体
+/// 
+/// 包含日志配置和运行时配置两部分
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(default)]
 pub struct Config {
     /// Logger configuration
+    /// 日志配置
     #[cfg(feature = "logging")]
     pub log: LogConfig,
 
     /// Runtime configuration
+    /// 运行时配置（Tokio 运行时相关）
     pub runtime: RuntimeConfig,
 }
 
 impl Config {
     /// Load `Config` from file
+    /// 
+    /// 从文件加载配置
+    /// 
+    /// # 参数
+    /// - `filename`: 配置文件路径
+    /// 
+    /// # 返回值
+    /// - `Ok(Config)`: 成功加载配置
+    /// - `Err(ConfigError)`: 加载失败
+    /// 
+    /// # 逻辑
+    /// 1. 打开并读取文件内容
+    /// 2. 使用 `load_from_str` 解析 JSON 内容
     pub fn load_from_file<P: AsRef<Path>>(filename: &P) -> Result<Self, ConfigError> {
         let filename = filename.as_ref();
 
@@ -119,11 +160,31 @@ impl Config {
     }
 
     /// Load `Config` from string
+    /// 
+    /// 从字符串加载配置
+    /// 
+    /// # 参数
+    /// - `s`: JSON5 格式的配置字符串
+    /// 
+    /// # 返回值
+    /// - `Ok(Config)`: 成功解析配置
+    /// - `Err(ConfigError)`: 解析失败
+    /// 
+    /// # 逻辑
+    /// 使用 json5 库解析 JSON5 格式的配置字符串
     pub fn load_from_str(s: &str) -> Result<Self, ConfigError> {
         json5::from_str(s).map_err(ConfigError::from)
     }
 
     /// Set by command line options
+    /// 
+    /// 根据命令行参数设置配置选项
+    /// 
+    /// # 参数
+    /// - `matches`: 命令行参数匹配结果
+    /// 
+    /// # 逻辑
+    /// 从命令行参数中提取日志级别、日志格式、运行时模式等选项并更新配置
     pub fn set_options(&mut self, matches: &ArgMatches) {
         #[cfg(feature = "logging")]
         {

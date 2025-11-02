@@ -1,4 +1,6 @@
-//! Asynchronous DNS resolver
+//! Hickory-DNS 异步解析器
+//! 
+//! 本模块提供了基于 hickory-dns 的 DNS 解析器实现，支持自定义连接选项
 
 use std::{
     future::Future,
@@ -25,14 +27,25 @@ use tokio::{io::ReadBuf, net::UdpSocket};
 
 use crate::net::{ConnectOpts, tcp::TcpStream as ShadowTcpStream, udp::UdpSocket as ShadowUdpSocket};
 
-/// Shadowsocks hickory-dns Runtime Provider
+/// Shadowsocks hickory-dns 运行时提供者
+/// 
+/// 实现了 hickory-dns 需要的 RuntimeProvider trait，使用 Shadowsocks 的连接选项
 #[derive(Clone)]
 pub struct ShadowDnsRuntimeProvider {
+    /// Tokio 句柄
     handle: TokioHandle,
+    /// 连接选项（绑定地址、接口等）
     connect_opts: ConnectOpts,
 }
 
 impl ShadowDnsRuntimeProvider {
+    /// 创建新的运行时提供者
+    /// 
+    /// # 参数
+    /// - `connect_opts`: 连接选项
+    /// 
+    /// # 返回值
+    /// 新创建的 ShadowDnsRuntimeProvider 实例
     fn new(connect_opts: ConnectOpts) -> Self {
         Self {
             handle: TokioHandle::default(),
@@ -130,21 +143,37 @@ impl RuntimeProvider for ShadowDnsRuntimeProvider {
     }
 }
 
-/// Shadowsocks DNS ConnectionProvider
+/// Shadowsocks DNS 连接提供者类型
+/// 
+/// 使用 Shadowsocks 运行时提供者的通用连接器
 pub type ShadowDnsConnectionProvider = GenericConnector<ShadowDnsRuntimeProvider>;
 
-/// Shadowsocks DNS resolver
+/// Shadowsocks DNS 解析器类型
 ///
-/// A customized hickory-dns-resolver
+/// 使用自定义连接提供者的 hickory-dns 解析器
 pub type DnsResolver = Resolver<ShadowDnsConnectionProvider>;
 
-/// Create a `hickory-dns` asynchronous DNS resolver
+/// 创建 hickory-dns 异步 DNS 解析器
+/// 
+/// # 参数
+/// - `dns`: DNS 配置（如果为 None，使用系统默认配置）
+/// - `opts`: 解析器选项（如果为 None，使用默认选项）
+/// - `connect_opts`: 连接选项（绑定地址、接口等）
+/// 
+/// # 返回值
+/// - `Ok(DnsResolver)`: 创建成功
+/// - `Err(ResolveError)`: 创建失败
+/// 
+/// # 逻辑
+/// 1. 如果提供了自定义 DNS 配置，使用该配置创建解析器
+/// 2. 否则使用系统默认配置创建解析器
+/// 3. 使用 Shadowsocks 的连接选项创建运行时提供者
 pub async fn create_resolver(
     dns: Option<ResolverConfig>,
     opts: Option<ResolverOpts>,
     connect_opts: ConnectOpts,
 ) -> Result<DnsResolver, ResolveError> {
-    // Customized dns resolution
+    // 自定义 DNS 解析配置
     match dns {
         Some(conf) => {
             trace!("initializing DNS resolver with config {:?}", conf,);

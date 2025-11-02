@@ -1,4 +1,6 @@
-//! Shadowsocks Core Library
+//! Shadowsocks 核心库
+//! 
+//! 本 crate 提供了 Shadowsocks 协议的核心功能，包括配置、中继、管理器等
 
 #![crate_type = "lib"]
 

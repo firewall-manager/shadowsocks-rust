@@ -1,7 +1,8 @@
 //! Logging facilities with tracing
-
-use std::io;
-use std::io::IsTerminal;
+//! 
+//! 本模块使用 tracing 框架实现日志功能
+//! 
+//! 支持控制台和文件两种输出方式，可配置日志级别、格式和轮转策略
 
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
@@ -18,6 +19,17 @@ use crate::config::{
 };
 
 /// Initialize logger with provided configuration
+/// 
+/// 使用提供的配置初始化 tracing 日志系统
+/// 
+/// # 参数
+/// - `bin_name`: 二进制文件名，用于日志过滤和文件命名
+/// - `config`: 日志配置对象，包含日志级别、格式、写入器等配置
+/// 
+/// # 逻辑
+/// 1. 遍历配置中的所有日志写入器
+/// 2. 为每个写入器创建对应的 tracing layer
+/// 3. 将所有 layer 注册到全局 registry
 pub fn init_with_config(bin_name: &str, config: &LogConfig) {
     let layers: Vec<BoxedLayer> = config
         .writers

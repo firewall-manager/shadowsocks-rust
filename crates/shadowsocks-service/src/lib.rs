@@ -1,17 +1,17 @@
-//! Shadowsocks Service
+//! Shadowsocks 服务库
 //!
 //! <https://shadowsocks.org/>
 //!
-//! shadowsocks is a fast tunnel proxy that helps you bypass firewalls.
+//! Shadowsocks 是一个帮助您绕过防火墙的快速隧道代理
 //!
-//! ## Usage
+//! ## 使用方法
 //!
-//! Build shadowsocks and you will get at least 2 binaries: `sslocal` and `ssserver`
+//! 构建 shadowsocks 后，您将获得至少 2 个二进制文件：`sslocal` 和 `ssserver`
 //!
-//! Write your servers in a configuration file. Format is defined in
-//! [shadowsocks' documentation](https://github.com/shadowsocks/shadowsocks/wiki)
+//! 在配置文件中编写服务器配置。格式定义在
+//! [shadowsocks 文档](https://github.com/shadowsocks/shadowsocks/wiki) 中
 //!
-//! For example:
+//! 例如：
 //!
 //! ```json
 //! {
@@ -25,28 +25,27 @@
 //! }
 //! ```
 //!
-//! Save it in file `shadowsocks.json` and run local proxy server with
+//! 将其保存在文件 `shadowsocks.json` 中，然后运行本地代理服务器：
 //!
 //! ```bash
 //! cargo run --bin sslocal -- -c shadowsocks.json
 //! ```
 //!
-//! Now you can use SOCKS5 protocol to proxy your requests, for example:
+//! 现在您可以使用 SOCKS5 协议来代理您的请求，例如：
 //!
 //! ```bash
 //! curl --socks5-hostname 127.0.0.1:1080 https://www.google.com
 //! ```
 //!
-//! On the server side, you can run the server with
+//! 在服务器端，您可以运行服务器：
 //!
 //! ```bash
 //! cargo run --bin ssserver -- -c shadowsocks.json
 //! ```
 //!
-//! Server should use the same configuration file as local, except the listen addresses for servers must be socket
-//! addresses.
+//! 服务器应使用与本地相同的配置文件，但服务器的监听地址必须是套接字地址
 //!
-//! Of course, you can also use `cargo install` to install binaries.
+//! 当然，您也可以使用 `cargo install` 来安装二进制文件
 
 use std::time::Duration;
 
@@ -72,17 +71,27 @@ pub mod server;
 mod sys;
 mod utils;
 
-/// Default UDP association's expire duration
+/// UDP 关联的默认过期时长
+/// 
+/// 设置为 5 分钟
 #[allow(dead_code)]
 const DEFAULT_UDP_EXPIRY_DURATION: Duration = Duration::from_secs(5 * 60);
 
+/// 提示是否支持默认系统解析器
+/// 
+/// # 返回值
+/// - `true`: 支持使用系统默认解析器
+/// - `false`: 不支持
+/// 
+/// # 逻辑
+/// 几乎所有 *nix 系统都有 /etc/resolv.conf，除了 Android
+/// macOS 必须使用系统提供的解析器
 #[cfg(feature = "hickory-dns")]
 fn hint_support_default_system_resolver() -> bool {
-    // Nearly all *nix system have /etc/resolv.conf, except Android.
-    // macOS have to use system provided resolver.
     cfg!(all(
         unix,
         not(target_os = "android"),
+        // macOS 和 iOS 也需要使用系统解析器
         // not(target_os = "macos"),
         // not(target_os = "ios")
     ))

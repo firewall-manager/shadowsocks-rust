@@ -1,4 +1,8 @@
 //! Local server launchers
+//! 
+//! 本模块提供了本地服务器（客户端）的启动器
+//! 
+//! 负责解析命令行参数、加载配置、创建运行时并启动本地代理服务
 
 #[cfg(unix)]
 use std::sync::Arc;
@@ -83,6 +87,17 @@ mod local_value_parser {
 }
 
 /// Defines command line options
+/// 
+/// 定义本地服务器的命令行选项
+/// 
+/// # 参数
+/// - `app`: Clap Command 对象
+/// 
+/// # 返回值
+/// 添加了所有本地服务器选项后的 Command 对象
+/// 
+/// # 功能
+/// 定义包括配置、服务器地址、加密方法、密码、协议类型、DNS、ACL 等所有命令行参数
 pub fn define_command_line_options(mut app: Command) -> Command {
     app = app.arg(
         Arg::new("CONFIG")
@@ -585,6 +600,22 @@ pub fn define_command_line_options(mut app: Command) -> Command {
 }
 
 /// Create `Runtime` and `main` entry
+/// 
+/// 创建 Tokio 运行时和主入口 Future
+/// 
+/// # 参数
+/// - `matches`: 命令行参数匹配结果
+/// 
+/// # 返回值
+/// - `Ok((Runtime, Future))`: 成功创建运行时和主 Future
+/// - `Err(ShadowsocksError)`: 创建失败
+/// 
+/// # 逻辑
+/// 1. 加载配置文件或使用命令行参数构建配置
+/// 2. 初始化日志系统
+/// 3. 解析服务器、本地监听地址等配置
+/// 4. 创建 Tokio 运行时
+/// 5. 创建主 Future，包含服务器运行、配置重载和信号监控
 pub fn create(matches: &ArgMatches) -> ShadowsocksResult<(Runtime, impl Future<Output = ShadowsocksResult> + use<>)> {
     #[cfg_attr(not(feature = "local-online-config"), allow(unused_mut))]
     let (config, _, runtime) = {
@@ -1054,6 +1085,20 @@ pub fn create(matches: &ArgMatches) -> ShadowsocksResult<(Runtime, impl Future<O
 }
 
 /// Program entrance `main`
+/// 
+/// 程序入口函数
+/// 
+/// # 参数
+/// - `matches`: 命令行参数匹配结果
+/// 
+/// # 返回值
+/// - `ExitCode::SUCCESS`: 程序正常退出
+/// - `ExitCode`: 其他退出代码，表示错误
+/// 
+/// # 逻辑
+/// 1. 调用 `create` 创建运行时和主 Future
+/// 2. 在运行时中阻塞执行主 Future
+/// 3. 根据执行结果返回相应的退出代码
 #[inline]
 pub fn main(matches: &ArgMatches) -> ExitCode {
     match create(matches).and_then(|(runtime, main_fut)| runtime.block_on(main_fut)) {
@@ -1065,12 +1110,27 @@ pub fn main(matches: &ArgMatches) -> ExitCode {
     }
 }
 
+/// 服务器配置重载器
+/// 
+/// 用于在运行时重新加载服务器配置并更新负载均衡器
 struct ServerReloader {
+    /// 配置文件路径
     config_path: PathBuf,
+    /// 负载均衡器，用于管理多个服务器
     balancer: PingBalancer,
 }
 
 impl ServerReloader {
+    /// 执行一次配置重载
+    /// 
+    /// # 返回值
+    /// - `Ok(())`: 成功重载配置
+    /// - `Err(Box<dyn Error>)`: 重载失败
+    /// 
+    /// # 逻辑
+    /// 1. 从配置文件加载新的服务器配置
+    /// 2. 使用新配置重置负载均衡器中的服务器列表
+    /// 3. 记录加载的服务器数量和耗时
     #[cfg_attr(not(unix), allow(dead_code))]
     async fn run_once(&self) -> Result<(), Box<dyn std::error::Error>> {
         let start_time = Instant::now();
@@ -1114,6 +1174,12 @@ impl ServerReloader {
         Ok(())
     }
 
+    /// 启动基于信号的配置重载任务（Unix 系统）
+    /// 
+    /// 监听 SIGUSR1 信号，收到信号时重载配置
+    /// 
+    /// # 逻辑
+    /// 循环监听 SIGUSR1 信号，每次收到信号时调用 `run_once` 重载配置
     #[cfg(unix)]
     async fn launch_signal_reload_server_task(self: Arc<Self>) {
         use log::debug;

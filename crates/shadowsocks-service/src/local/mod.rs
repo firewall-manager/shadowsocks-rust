@@ -1,4 +1,8 @@
-//! Shadowsocks Local Server
+//! Shadowsocks 本地服务器（客户端）
+//! 
+//! 本模块提供了 Shadowsocks 本地代理服务器的实现
+//! 
+//! 支持多种协议：SOCKS5、HTTP、Tunnel、Redir、DNS、TUN 等
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -58,44 +62,73 @@ pub mod tun;
 pub mod tunnel;
 pub mod utils;
 
-/// Default TCP Keep Alive timeout
+/// 默认 TCP Keep Alive 超时时间
 ///
-/// This is borrowed from Go's `net` library's default setting
+/// 这个值借用了 Go 的 `net` 库的默认设置
 pub(crate) const LOCAL_DEFAULT_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Local Server instance
+/// 本地服务器实例
+/// 
+/// 包含所有协议的服务器实例和负载均衡器
 pub struct Server {
+    /// 负载均衡器，用于管理多个 Shadowsocks 服务器
     balancer: PingBalancer,
+    /// SOCKS5 服务器列表
     socks_servers: Vec<Socks>,
+    /// Tunnel 服务器列表
     #[cfg(feature = "local-tunnel")]
     tunnel_servers: Vec<Tunnel>,
+    /// HTTP 代理服务器列表
     #[cfg(feature = "local-http")]
     http_servers: Vec<Http>,
+    /// TUN 接口服务器列表
     #[cfg(feature = "local-tun")]
     tun_servers: Vec<Tun>,
+    /// DNS 服务器列表
     #[cfg(feature = "local-dns")]
     dns_servers: Vec<Dns>,
+    /// 透明代理（Redir）服务器列表
     #[cfg(feature = "local-redir")]
     redir_servers: Vec<Redir>,
+    /// FakeDNS 服务器列表
     #[cfg(feature = "local-fake-dns")]
     fake_dns_servers: Vec<FakeDns>,
+    /// 流量统计地址（可选）
     #[cfg(feature = "local-flow-stat")]
     local_stat_addr: Option<LocalFlowStatAddress>,
+    /// 流量统计器
     #[cfg(feature = "local-flow-stat")]
     flow_stat: Arc<FlowStat>,
+    /// 在线配置服务（SIP008）
     #[cfg(feature = "local-online-config")]
     online_config: Option<OnlineConfigService>,
 }
 
 impl Server {
-    /// Create a shadowsocks local server
+    /// 创建 Shadowsocks 本地服务器
+    /// 
+    /// # 参数
+    /// - `config`: 本地服务器配置
+    /// 
+    /// # 返回值
+    /// - `Ok(Server)`: 创建成功
+    /// - `Err(io::Error)`: 创建失败
+    /// 
+    /// # 逻辑
+    /// 1. 验证配置类型为本地类型
+    /// 2. 检查并警告流密码的使用
+    /// 3. 设置文件描述符限制
+    /// 4. 创建服务上下文和连接选项
+    /// 5. 创建 DNS 解析器
+    /// 6. 构建负载均衡器
+    /// 7. 根据配置创建各种协议的服务器实例
     pub async fn new(config: Config) -> io::Result<Self> {
         assert!(config.config_type == ConfigType::Local && !config.local.is_empty());
 
         trace!("{:?}", config);
 
-        // Warning for Stream Ciphers
-        // NOTE: This will only check servers in config.
+        // 警告：流密码存在固有弱点
+        // 注意：这只会检查配置中的服务器
         #[cfg(feature = "stream-cipher")]
         for inst in config.server.iter() {
             let server = &inst.config;
@@ -118,8 +151,8 @@ impl Server {
             }
         }
 
-        // Global ServiceContext template
-        // Each Local instance will hold a copy of its fields
+        // 全局服务上下文模板
+        // 每个 Local 实例将持有其字段的副本
         let mut context = ServiceContext::new();
 
         let mut connect_opts = ConnectOpts {
@@ -525,7 +558,18 @@ impl Server {
         Ok(local_server)
     }
 
-    /// Run local server
+    /// 运行本地服务器
+    /// 
+    /// 启动所有配置的服务器实例并并行运行
+    /// 
+    /// # 返回值
+    /// - `Ok(())`: 服务器正常运行（通常不会返回，除非出错）
+    /// - `Err(io::Error)`: 运行过程中发生错误
+    /// 
+    /// # 逻辑
+    /// 1. 创建所有服务器实例的 Future 列表
+    /// 2. 使用 `future::select_all` 并行运行所有服务器
+    /// 3. 返回第一个完成或失败的 Future 结果
     pub async fn run(self) -> io::Result<()> {
         let mut vfut = Vec::new();
 
@@ -565,7 +609,7 @@ impl Server {
 
         #[cfg(feature = "local-flow-stat")]
         if let Some(stat_addr) = self.local_stat_addr {
-            // For Android's flow statistic
+            // Android 的流量统计任务
 
             let report_fut = flow_report_task(stat_addr, self.flow_stat);
             vfut.push(ServerHandle(tokio::spawn(report_fut)));
@@ -580,47 +624,50 @@ impl Server {
         res
     }
 
-    /// Get the internal server balancer
+    /// 获取内部服务器负载均衡器
+    /// 
+    /// # 返回值
+    /// 负载均衡器的引用，用于管理多个 Shadowsocks 服务器
     pub fn server_balancer(&self) -> &PingBalancer {
         &self.balancer
     }
 
-    /// Get SOCKS server instances
+    /// 获取 SOCKS 服务器实例列表
     pub fn socks_servers(&self) -> &[Socks] {
         &self.socks_servers
     }
 
-    /// Get Tunnel server instances
+    /// 获取 Tunnel 服务器实例列表
     #[cfg(feature = "local-tunnel")]
     pub fn tunnel_servers(&self) -> &[Tunnel] {
         &self.tunnel_servers
     }
 
-    /// Get HTTP server instances
+    /// 获取 HTTP 服务器实例列表
     #[cfg(feature = "local-http")]
     pub fn http_servers(&self) -> &[Http] {
         &self.http_servers
     }
 
-    /// Get Tun server instances
+    /// 获取 TUN 服务器实例列表
     #[cfg(feature = "local-tun")]
     pub fn tun_servers(&self) -> &[Tun] {
         &self.tun_servers
     }
 
-    /// Get DNS server instances
+    /// 获取 DNS 服务器实例列表
     #[cfg(feature = "local-dns")]
     pub fn dns_servers(&self) -> &[Dns] {
         &self.dns_servers
     }
 
-    /// Get Redir server instances
+    /// 获取 Redir 服务器实例列表
     #[cfg(feature = "local-redir")]
     pub fn redir_servers(&self) -> &[Redir] {
         &self.redir_servers
     }
 
-    /// Get Fake DNS instances
+    /// 获取 FakeDNS 服务器实例列表
     #[cfg(feature = "local-fake-dns")]
     pub fn fake_dns_servers(&self) -> &[FakeDns] {
         &self.fake_dns_servers
@@ -703,7 +750,20 @@ async fn flow_report_task(stat_addr: LocalFlowStatAddress, flow_stat: Arc<FlowSt
     }
 }
 
-/// Create then run a Local Server
+/// 创建并运行本地服务器
+/// 
+/// 这是一个便捷函数，用于创建 Server 实例并立即运行
+/// 
+/// # 参数
+/// - `config`: 本地服务器配置
+/// 
+/// # 返回值
+/// - `Ok(())`: 服务器正常运行
+/// - `Err(io::Error)`: 创建或运行失败
+/// 
+/// # 逻辑
+/// 1. 调用 `Server::new` 创建服务器实例
+/// 2. 调用 `Server::run` 运行服务器
 pub async fn run(config: Config) -> io::Result<()> {
     Server::new(config).await?.run().await
 }

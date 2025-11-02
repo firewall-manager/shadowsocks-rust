@@ -1,4 +1,6 @@
-//! Asynchronous DNS resolver
+//! 异步 DNS 解析器
+//! 
+//! 本模块提供了异步 DNS 解析功能，支持系统解析器、hickory-dns 解析器等
 #![macro_use]
 
 pub use self::resolver::{DnsResolve, DnsResolver};
@@ -7,7 +9,22 @@ pub use self::resolver::{DnsResolve, DnsResolver};
 mod hickory_dns_resolver;
 mod resolver;
 
-/// Helper macro for resolving host and then process each addresses
+/// 辅助宏：解析主机地址后处理每个地址
+/// 
+/// 用于解析主机名，然后对每个解析出的地址执行操作
+/// 
+/// # 用法
+/// ```rust,ignore
+/// lookup_then!(context, "example.com", 80, |addr| {
+///     // 处理每个解析出的地址
+///     Ok(())
+/// })
+/// ```
+/// 
+/// # 逻辑
+/// 1. 解析主机名和端口
+/// 2. 根据 IPv6 优先设置，决定连接顺序
+/// 3. 尝试连接每个地址，直到成功或全部失败
 #[macro_export]
 macro_rules! lookup_then {
     ($context:expr_2021, $addr:expr_2021, $port:expr_2021, |$resolved_addr:ident| $body:block) => {{
@@ -68,6 +85,23 @@ macro_rules! lookup_then {
     }};
 }
 
+/// 辅助宏：解析主机地址并建立连接
+/// 
+/// 实现 Happy Eyeballs 算法（RFC6555, RFC8305），优先尝试 IPv6 或 IPv4
+/// 
+/// # 用法
+/// ```rust,ignore
+/// lookup_then_connect!(context, "example.com", 80, |addr| {
+///     // 尝试连接到 addr
+///     TcpStream::connect(addr).await
+/// })
+/// ```
+/// 
+/// # 逻辑
+/// 1. 解析主机名，分别收集 IPv4 和 IPv6 地址
+/// 2. 根据配置决定优先尝试 IPv4 还是 IPv6
+/// 3. 使用 Happy Eyeballs 算法：优先尝试一个协议族，300ms 后尝试另一个
+/// 4. 返回第一个成功连接的结果
 #[macro_export]
 macro_rules! lookup_then_connect {
     ($context:expr_2021, $addr:expr_2021, $port:expr_2021, |$resolved_addr:ident| $body:block) => {{
@@ -93,16 +127,16 @@ macro_rules! lookup_then_connect {
 
         assert!(has_v4 || has_v6, "resolved empty address");
 
-        // Happy Eyeballs, RFC6555, RFC8305
+        // Happy Eyeballs 算法，RFC6555, RFC8305
         //
-        // RFC6555 gives an example that Chrome and Firefox uses 300ms
+        // RFC6555 给出了 Chrome 和 Firefox 使用 300ms 延迟的例子
         const FIXED_DELAY: Duration = Duration::from_millis(300);
 
-        // Connects every addresses synchronously.
-        // TODO: Try another address after FIXED_DELAY if one of the IPs is unreachable.
+        // 同步连接每个地址
+        // TODO: 如果某个 IP 不可达，在 FIXED_DELAY 后尝试另一个地址
         //
-        // This would require `future::select_ok`, which will require futures to be `Unpin`
-        // (boxed future, excessive memory allocation).
+        // 这需要 `future::select_ok`，要求 futures 是 `Unpin`
+        // （boxed future，可能导致过多内存分配）
 
         let connect_v4 = async {
             // use futures::FutureExt;
